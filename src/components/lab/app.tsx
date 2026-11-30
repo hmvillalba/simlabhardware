@@ -757,6 +757,7 @@ function MissionBox({
 
 function ViewportChrome() {
   const view = useLab((s) => s.view);
+  const exploded = useLab((s) => s.exploded);
   const message = useLab((s) => s.message);
   const hover = useLab((s) => s.hoverSlot);
   const platform = useLab((s) => s.platform);
@@ -792,6 +793,9 @@ function ViewportChrome() {
               {label}
             </button>
           ))}
+          <button type="button" aria-pressed={exploded} className={`min-h-11 rounded-lg px-3 text-sm ${exploded ? "bg-primary text-primary-fg" : "bg-bg/80 text-fg"}`} onClick={() => useLab.getState().setExploded(!exploded)}>
+            {exploded ? "Armar" : "Explosionar"}
+          </button>
         </div>
       </div>
       {message ? (

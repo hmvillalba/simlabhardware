@@ -48,6 +48,7 @@ type LabState = {
   hoverSlot: SlotId | null;
   message: string | null;
   view: ViewId;
+  exploded: boolean;
   phase: Phase;
   post: string[];
   shown: number;
@@ -77,6 +78,7 @@ type LabState = {
   setHover: (slot: SlotId | null) => void;
   setMessage: (text: string | null) => void;
   setView: (v: ViewId) => void;
+  setExploded: (v: boolean) => void;
   place: (slot: SlotId) => void;
   remove: (slot: SlotId) => void;
   powerToggle: () => void;
@@ -138,6 +140,7 @@ export const useLab = create<LabState>()(
       hoverSlot: null,
       message: null,
       view: "tres",
+      exploded: false,
       phase: "off",
       post: [],
       shown: 0,
@@ -185,6 +188,7 @@ export const useLab = create<LabState>()(
       setHover: (hoverSlot) => set({ hoverSlot }),
       setMessage: (message) => set({ message }),
       setView: (view) => set({ view }),
+      setExploded: (exploded) => set({ exploded }),
       place: (slot) => {
         const s = get();
         const partId = s.selectedId;

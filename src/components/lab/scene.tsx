@@ -35,6 +35,7 @@ function RigControls() {
   const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const selectedId = useLab((s) => s.selectedId);
   const platform = useLab((s) => s.platform);
+  const exploded = useLab((s) => s.exploded);
   useEffect(() => {
     const d = VIEWS[view];
     let pos = new THREE.Vector3(...d.pos);
@@ -51,8 +52,12 @@ function RigControls() {
       target = new THREE.Vector3(...f);
       pos = target.clone().add(new THREE.Vector3(1.5, 1.7, 1.9));
     }
+    if (exploded && !f) {
+      target = target.clone().add(new THREE.Vector3(0, 0.6, 0));
+      pos = target.clone().add(pos.clone().sub(target).multiplyScalar(1.3));
+    }
     goal.current = { pos, target };
-  }, [view, selectedId, platform]);
+  }, [view, selectedId, platform, exploded]);
   useFrame((_, delta) => {
     const g = goal.current;
     if (!g || !controls) return;
@@ -214,6 +219,37 @@ function Fan({ radius = 0.16 }: { radius?: number }) {
       </group>
     </group>
   );
+}
+
+const EXPLODE: Record<string, V3> = {
+  mobo: [0, 0, 0],
+  cpu: [0, 1.2, 0],
+  cooler: [0, 1.9, 0],
+  "ram-a1": [0, 1.0, 0.5],
+  "ram-a2": [0, 1.0, 0.5],
+  "ram-b1": [0, 1.0, 0.5],
+  "ram-b2": [0, 1.0, 0.5],
+  gpu: [0, 0.9, 1.0],
+  "m2-1": [0, 0.8, 0],
+  "m2-2": [0, 0.8, 0],
+  "sata-1": [0, 0.8, 0.4],
+  psu: [-1.0, 0.3, 0],
+  case: [-1.0, 0, 1.0],
+};
+
+function Explode({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  const on = useLab((s) => s.exploded);
+  useFrame((_, delta) => {
+    const g = ref.current;
+    if (!g) return;
+    const o = on ? (EXPLODE[id] ?? [0, 0.8, 0]) : [0, 0, 0];
+    const k = 1 - Math.exp(-Math.min(delta, 0.1) * 6);
+    g.position.x += (o[0] - g.position.x) * k;
+    g.position.y += (o[1] - g.position.y) * k;
+    g.position.z += (o[2] - g.position.z) * k;
+  });
+  return <group ref={ref}>{children}</group>;
 }
 
 function DropIn({ children }: { children: ReactNode }) {
@@ -637,9 +673,11 @@ function Hotspot({ id, position, size }: { id: SlotId; position: V3; size: V3 })
       }}
     >
       {part ? (
-        <DropIn key={part.id}>
-          <PartMesh part={part} />
-        </DropIn>
+        <Explode id={id}>
+          <DropIn key={part.id}>
+            <PartMesh part={part} />
+          </DropIn>
+        </Explode>
       ) : (
         <mesh position={[0, size[1] / 2, 0]}>
           <boxGeometry args={size} />
@@ -792,6 +830,8 @@ function Cable({
     return new THREE.TubeGeometry(curve, 28, 0.026, 8, false);
   }, [ax, ay, az, bx, by, bz]);
   useEffect(() => () => geo.dispose(), [geo]);
+  const exploded = useLab((s) => s.exploded);
+  if (exploded) return null;
   return (
     <group>
       <mesh geometry={geo} castShadow>
