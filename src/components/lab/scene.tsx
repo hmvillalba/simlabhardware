@@ -1,4 +1,4 @@
-import { ContactShadows, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Html, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
@@ -663,6 +663,43 @@ function Hotspot({ id, position, size }: { id: SlotId; position: V3; size: V3 })
         </mesh>
       ) : null}
       {!part && hot ? <Label text={SLOT_LABEL[id]} position={[0, 0.42, 0]} /> : null}
+      {active && part ? (
+        <Html position={[0, 0.8, 0]} center zIndexRange={[20, 0]} distanceFactor={7}>
+          <div
+            style={{
+              width: 230,
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "rgba(28,25,19,0.94)",
+              border: "1px solid #e2a23a",
+              color: "#f1ead9",
+              font: "12px/1.4 system-ui, sans-serif",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
+              <strong style={{ fontSize: 13 }}>{part.name}</strong>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => useLab.getState().selectPart(null)}
+                style={{ background: "none", border: 0, color: "#b8ae98", cursor: "pointer", fontSize: 14, lineHeight: 1 }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ color: "#b8ae98", margin: "4px 0 6px" }}>{part.short}</div>
+            <div style={{ marginBottom: 8 }}>{part.lesson}</div>
+            <button
+              type="button"
+              onClick={() => useLab.getState().remove(id)}
+              style={{ width: "100%", padding: "6px 0", border: 0, borderRadius: 8, background: "#e2a23a", color: "#1a160e", fontWeight: 700, cursor: "pointer" }}
+            >
+              Sacar del banco
+            </button>
+          </div>
+        </Html>
+      ) : null}
     </group>
   );
 }
