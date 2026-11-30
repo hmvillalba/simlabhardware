@@ -33,10 +33,26 @@ function RigControls() {
   const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null;
   const view = useLab((s) => s.view);
   const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const selectedId = useLab((s) => s.selectedId);
+  const platform = useLab((s) => s.platform);
   useEffect(() => {
     const d = VIEWS[view];
-    goal.current = { pos: new THREE.Vector3(...d.pos), target: new THREE.Vector3(...d.target) };
-  }, [view]);
+    let pos = new THREE.Vector3(...d.pos);
+    let target = new THREE.Vector3(...d.target);
+    const focus: Record<string, V3> = {
+      cpu: at(-0.22, 0.1, -0.35),
+      cooler: at(-0.22, 0.1, -0.35),
+      ram: at(0.45, 0.1, -0.1),
+      gpu: at(0.2, 0.1, 0.4),
+      cable: at(0, 0.1, 0),
+    };
+    const f = selectedId && platform === "desktop" && view !== "banco" ? focus[PARTS[selectedId]?.category as string] : undefined;
+    if (f) {
+      target = new THREE.Vector3(...f);
+      pos = target.clone().add(new THREE.Vector3(1.5, 1.7, 1.9));
+    }
+    goal.current = { pos, target };
+  }, [view, selectedId, platform]);
   useFrame((_, delta) => {
     const g = goal.current;
     if (!g || !controls) return;
