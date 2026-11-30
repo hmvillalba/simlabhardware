@@ -14,6 +14,7 @@ import {
   partById,
   ramSlotsFor,
   nextBuildStep,
+  type Category,
   type Part,
   type SlotId,
 } from "@/lib/hw/parts";
@@ -216,6 +217,36 @@ function DropIn({ children }: { children: ReactNode }) {
   );
 }
 
+function Glow({ position, size }: { position: V3; size: V3 }) {
+  const mat = useRef<THREE.MeshStandardMaterial>(null);
+  const col = useMemo(() => new THREE.Color(), []);
+  useFrame(({ clock }) => {
+    const m = mat.current;
+    if (!m) return;
+    const { phase, boot } = useLab.getState();
+    const t = clock.elapsedTime;
+    const failed = phase === "halt" || boot === "thermal" || boot === "psu" || boot === "no-post";
+    if (phase === "off") {
+      m.emissiveIntensity = 0;
+      col.set("#1a1a1a");
+    } else if (failed) {
+      col.set("#e15d45");
+      m.emissiveIntensity = Math.sin(t * 8) > 0 ? 2 : 0.15;
+    } else {
+      col.setHSL((t * 0.15) % 1, 0.85, 0.55);
+      m.emissiveIntensity = 1.6;
+    }
+    m.color.copy(col);
+    m.emissive.copy(col);
+  });
+  return (
+    <mesh position={position}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial ref={mat} color="#1a1a1a" emissive="#000000" />
+    </mesh>
+  );
+}
+
 function PartMesh({ part }: { part: Part }) {
   if (part.category === "cpu") {
     return (
@@ -289,6 +320,7 @@ function PartMesh({ part }: { part: Part }) {
           <boxGeometry args={tall ? [0.012, 0.02, 0.58] : [0.5, 0.02, 0.18]} />
           <meshStandardMaterial color="#d4b56a" metalness={0.8} roughness={0.25} />
         </mesh>
+        {tall ? <Glow position={[0, h + 0.025, 0]} size={[0.03, 0.012, 0.6]} /> : null}
       </group>
     );
   }
@@ -309,6 +341,7 @@ function PartMesh({ part }: { part: Part }) {
           <boxGeometry args={[0.03, 0.2, 0.14]} />
           <meshStandardMaterial color="#c5ccd1" metalness={0.75} roughness={0.28} />
         </mesh>
+        <Glow position={[0, 0.118, 0.1]} size={[len * 0.8, 0.012, 0.008]} />
         {fans.map((x) => (
           <group key={x} position={[x, 0.125, 0]}>
             <Fan radius={0.075} />
@@ -730,18 +763,21 @@ function at(lx: number, y: number, lz: number): V3 {
 }
 
 function BoardMarks({ ramIds, ramX }: { ramIds: SlotId[]; ramX: number[] }) {
-  const marks: Array<{ key: string; text: string; at: V3 }> = [
-    { key: "cpu", text: "CPU", at: at(-0.22, 0.36, -0.62) },
-    { key: "eps", text: "EPS", at: at(-0.9, 0.3, -0.48) },
-    { key: "atx", text: "24 pines", at: at(0.9, 0.3, 0.64) },
-    { key: "pcie", text: "PCIe", at: at(0.42, 0.28, 0.52) },
+  const hover = useLab((s) => s.hoverSlot);
+  const picked = useLab((s) => (s.selectedId ? PARTS[s.selectedId]?.category : undefined));
+  const marks: Array<{ key: string; text: string; at: V3; slots: SlotId[]; cats: Category[] }> = [
+    { key: "cpu", text: "CPU", at: at(-0.22, 0.36, -0.62), slots: ["cpu"], cats: ["cpu"] },
+    { key: "eps", text: "EPS", at: at(-0.9, 0.3, -0.48), slots: ["cable-eps"], cats: ["cable"] },
+    { key: "atx", text: "24 pines", at: at(0.9, 0.3, 0.64), slots: ["cable-24"], cats: ["cable"] },
+    { key: "pcie", text: "PCIe", at: at(0.42, 0.28, 0.52), slots: ["gpu"], cats: ["gpu"] },
   ];
   ramIds.forEach((id, i) => {
-    marks.push({ key: id, text: id.replace("ram-", "").toUpperCase(), at: at(ramX[i] ?? 0.4, 0.38, 0.24) });
+    marks.push({ key: id, text: id.replace("ram-", "").toUpperCase(), at: at(ramX[i] ?? 0.4, 0.38, 0.24), slots: [id], cats: ["ram"] });
   });
+  const shown = marks.filter((m) => (hover && m.slots.includes(hover)) || (picked && m.cats.includes(picked)));
   return (
     <>
-      {marks.map((m) => (
+      {shown.map((m) => (
         <Label key={m.key} text={m.text} position={m.at} scale={0.46} />
       ))}
     </>
