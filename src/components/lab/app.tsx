@@ -22,7 +22,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { diagnose, type BootKind } from "@/lib/hw/diagnose";
 import { choiceById, gradeMission, MISSIONS, missionById } from "@/lib/hw/exams";
 import {
@@ -94,6 +94,80 @@ function statusLabel(phase: Phase, boot: BootKind, headline: string) {
   return headline;
 }
 
+function SoundEffects() {
+  useEffect(() => {
+    return useLab.subscribe((s, prev) => {
+      if (!s.sound) return;
+      if (s.phase !== prev.phase) {
+        if (s.phase === "on") tone(s.boot === "os");
+        else if (s.phase === "halt") tone(false);
+        return;
+      }
+      if (s.past.length > prev.past.length) tone(true);
+      else if (s.past.length < prev.past.length) tone(false);
+      else if (
+        s.message &&
+        s.message !== prev.message &&
+        s.selectedId === prev.selectedId &&
+        s.selectedSlot === prev.selectedSlot &&
+        !s.message.startsWith("Elegí")
+      ) {
+        tone(false);
+      }
+    });
+  }, []);
+  return null;
+}
+
+/** Arrastrar una pieza de la bandeja y soltarla sobre un zócalo del banco (mouse y lápiz). */
+function DragLayer() {
+  const drag = useRef<{ id: string; x: number; y: number; active: boolean } | null>(null);
+  const [ghost, setGhost] = useState<{ name: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const start = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; x: number; y: number }>).detail;
+      drag.current = { ...d, active: false };
+    };
+    const move = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) {
+        d.active = true;
+        useLab.getState().selectPart(d.id);
+      }
+      if (d.active) setGhost({ name: PARTS[d.id]?.name ?? "", x: e.clientX, y: e.clientY });
+    };
+    const up = () => {
+      const d = drag.current;
+      drag.current = null;
+      setGhost(null);
+      if (!d?.active) return;
+      const st = useLab.getState();
+      const slot = st.hoverSlot;
+      if (slot && !st.snap().slots[slot]) st.place(slot);
+    };
+    window.addEventListener("tp-drag-start", start);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("tp-drag-start", start);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, []);
+  if (!ghost) return null;
+  return (
+    <div
+      className="pointer-events-none fixed z-50 rounded-lg border border-primary bg-surface px-3 py-1.5 text-sm shadow-lg"
+      style={{ left: ghost.x + 14, top: ghost.y + 14 }}
+    >
+      {ghost.name}
+    </div>
+  );
+}
+
 export function LabApp() {
   const phase = useLab((s) => s.phase);
   const boot = useLab((s) => s.boot);
@@ -140,6 +214,8 @@ export function LabApp() {
       {introSeen ? null : <Intro />}
       {guide ? <Guide /> : null}
       <KeyDialog />
+      <SoundEffects />
+      <DragLayer />
     </div>
   );
 }
@@ -351,6 +427,10 @@ function Pieces() {
                       <button
                         type="button"
                         onClick={() => useLab.getState().selectPart(on ? null : part.id)}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0 || e.pointerType === "touch") return;
+                          window.dispatchEvent(new CustomEvent("tp-drag-start", { detail: { id: part.id, x: e.clientX, y: e.clientY } }));
+                        }}
                         className={`w-full rounded-lg border px-3 py-2 text-left ${on ? "border-primary bg-surface-2" : "border-border bg-bg"}`}
                       >
                         <span className="flex items-baseline justify-between gap-2">

@@ -742,6 +742,36 @@ function Hotspot({ id, position, size }: { id: SlotId; position: V3; size: V3 })
   );
 }
 
+function PowerButton({ position }: { position: V3 }) {
+  const phase = useLab((s) => s.phase);
+  const lit = phase === "off" ? "#7a5a1e" : phase === "halt" ? "#e15d45" : "#3dba7a";
+  return (
+    <group
+      position={position}
+      onClick={(e) => {
+        e.stopPropagation();
+        useLab.getState().powerToggle();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        document.body.style.cursor = "pointer";
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = "";
+      }}
+    >
+      <mesh position={[0, 0, -0.005]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.1, 0.1, 0.03, 24]} />
+        <meshStandardMaterial color="#1c1a17" metalness={0.6} roughness={0.35} />
+      </mesh>
+      <mesh position={[0, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.07, 0.07, 0.02, 24]} />
+        <meshStandardMaterial color={lit} emissive={lit} emissiveIntensity={phase === "off" ? 0.25 : 1.4} />
+      </mesh>
+    </group>
+  );
+}
+
 function CaseShell({ compact }: { compact: boolean }) {
   const w = compact ? 3.4 : 3.85;
   const h = 1.82;
@@ -767,6 +797,7 @@ function CaseShell({ compact }: { compact: boolean }) {
         <planeGeometry args={[d, h]} />
         <meshStandardMaterial color="#9fc4d4" transparent opacity={0.07} roughness={0.1} metalness={0.2} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
+      <PowerButton position={[w / 2 - 0.35, -h / 2 + 0.11, d / 2 - 0.02]} />
       {posts.map((p, i) => (
         <mesh key={i} position={p} castShadow>
           <boxGeometry args={[0.055, h, 0.055]} />
