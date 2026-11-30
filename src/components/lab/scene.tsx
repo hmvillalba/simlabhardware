@@ -1,6 +1,6 @@
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { BootKind } from "@/lib/hw/diagnose";
@@ -31,14 +31,20 @@ function RigControls() {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null;
   const view = useLab((s) => s.view);
+  const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   useEffect(() => {
-    const dest = VIEWS[view];
-    camera.position.set(dest.pos[0], dest.pos[1], dest.pos[2]);
-    camera.lookAt(dest.target[0], dest.target[1], dest.target[2]);
-    if (!controls) return;
-    controls.target.set(dest.target[0], dest.target[1], dest.target[2]);
+    const d = VIEWS[view];
+    goal.current = { pos: new THREE.Vector3(...d.pos), target: new THREE.Vector3(...d.target) };
+  }, [view]);
+  useFrame((_, delta) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const k = 1 - Math.exp(-Math.min(delta, 0.1) * 7);
+    camera.position.lerp(g.pos, k);
+    controls.target.lerp(g.target, k);
     controls.update();
-  }, [view, camera, controls]);
+    if (camera.position.distanceTo(g.pos) < 0.01 && controls.target.distanceTo(g.target) < 0.01) goal.current = null;
+  });
   return (
     <OrbitControls
       makeDefault
@@ -48,6 +54,9 @@ function RigControls() {
       minDistance={2.2}
       maxDistance={9}
       target={[0.05, 0.28, 0]}
+      onStart={() => {
+        goal.current = null;
+      }}
     />
   );
 }
@@ -186,6 +195,23 @@ function Fan({ radius = 0.16 }: { radius?: number }) {
           <meshStandardMaterial color="#e2a23a" metalness={0.5} roughness={0.35} />
         </mesh>
       </group>
+    </group>
+  );
+}
+
+function DropIn({ children }: { children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  const still = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const t = useRef(still ? 1 : 0);
+  useFrame((_, delta) => {
+    const g = ref.current;
+    if (!g || t.current >= 1) return;
+    t.current = Math.min(1, t.current + Math.min(delta, 0.1) / 0.3);
+    g.position.y = Math.pow(1 - t.current, 3) * 0.34;
+  });
+  return (
+    <group ref={ref} position={[0, still ? 0 : 0.34, 0]}>
+      {children}
     </group>
   );
 }
@@ -331,6 +357,22 @@ function PartMesh({ part }: { part: Part }) {
           <boxGeometry args={[0.52, 0.05, 0.02]} />
           <meshStandardMaterial color={stripe} emissive={stripe} emissiveIntensity={gamer ? 0.35 : 0.12} />
         </mesh>
+        {[-0.14, 0, 0.14].flatMap((y) =>
+          [-0.2, -0.05, 0.1, 0.25].map((x) => (
+            <mesh key={`pp-${x}-${y}`} position={[x, y - 0.06, 0.435]}>
+              <boxGeometry args={[0.1, 0.07, 0.015]} />
+              <meshStandardMaterial color="#0c0c0d" roughness={0.6} />
+            </mesh>
+          ))
+        )}
+        <mesh position={[-0.12, 0.08, -0.435]}>
+          <boxGeometry args={[0.2, 0.14, 0.02]} />
+          <meshStandardMaterial color="#0c0c0d" roughness={0.5} />
+        </mesh>
+        <mesh position={[0.15, 0.08, -0.44]}>
+          <boxGeometry args={[0.06, 0.1, 0.02]} />
+          <meshStandardMaterial color="#c0392b" roughness={0.4} />
+        </mesh>
         <group position={[0.34, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <Fan radius={0.16} />
         </group>
@@ -468,6 +510,46 @@ function Motherboard({ part }: { part: Part }) {
           <meshStandardMaterial color="#2a2e24" metalness={0.4} />
         </mesh>
       </group>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <mesh key={`vf-${i}`} position={[-0.78, 0.1, -0.68 + i * 0.12]} castShadow>
+          <boxGeometry args={[0.14, 0.1, 0.05]} />
+          <meshStandardMaterial color="#2b3036" metalness={0.7} roughness={0.35} />
+        </mesh>
+      ))}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={`cf-${i}`} position={[0.2, 0.085, 0.01 + i * 0.055]}>
+          <boxGeometry args={[0.28, 0.03, 0.025]} />
+          <meshStandardMaterial color="#d8dde1" metalness={0.7} roughness={0.3} />
+        </mesh>
+      ))}
+      {dimmX.flatMap((x) =>
+        [-0.6, 0.16].map((z) => (
+          <mesh key={`clip-${x}-${z}`} position={[x, 0.05, z]}>
+            <boxGeometry args={[0.05, 0.05, 0.035]} />
+            <meshStandardMaterial color="#d9d3c5" roughness={0.5} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0.27, 0.045, 0.38]}>
+        <boxGeometry args={[0.04, 0.03, 0.07]} />
+        <meshStandardMaterial color="#d9d3c5" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.045, 0.62]}>
+        <cylinderGeometry args={[0.06, 0.06, 0.025, 20]} />
+        <meshStandardMaterial color="#c9ced2" metalness={0.9} roughness={0.25} />
+      </mesh>
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={`sata-${i}`} position={[-0.97 + i * 0.1, 0.05, 0.72]}>
+          <boxGeometry args={[0.07, 0.05, 0.1]} />
+          <meshStandardMaterial color="#14161a" roughness={0.45} />
+        </mesh>
+      ))}
+      {[-0.5, 0.75].map((x) => (
+        <mesh key={`fh-${x}`} position={[x, 0.04, -0.86]}>
+          <boxGeometry args={[0.1, 0.04, 0.06]} />
+          <meshStandardMaterial color="#e8e2d2" roughness={0.5} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -487,6 +569,9 @@ function Hotspot({ id, position, size }: { id: SlotId; position: V3; size: V3 })
   const next = paso ? nextBuildStep({ platform, model, slots }).slot : null;
   const hot = next === id || (full && selectedId ? canPlace(selectedId, id, { platform, model, slots }).ok : false);
   const active = selectedSlot === id;
+  const hovering = useLab((s) => s.hoverSlot === id);
+  const verdict = !part && hovering && full && selectedId ? canPlace(selectedId, id, { platform, model, slots }) : null;
+  const tint = verdict ? (verdict.ok ? "#3dba7a" : "#e15d45") : null;
   return (
     <group
       position={position}
@@ -503,16 +588,18 @@ function Hotspot({ id, position, size }: { id: SlotId; position: V3; size: V3 })
       }}
     >
       {part ? (
-        <PartMesh part={part} />
+        <DropIn key={part.id}>
+          <PartMesh part={part} />
+        </DropIn>
       ) : (
         <mesh position={[0, size[1] / 2, 0]}>
           <boxGeometry args={size} />
           <meshStandardMaterial
-            color={hot ? "#e2a23a" : "#2a241c"}
-            emissive={hot ? "#e2a23a" : "#000000"}
-            emissiveIntensity={hot ? 0.45 : 0}
+            color={tint ?? (hot ? "#e2a23a" : "#2a241c")}
+            emissive={tint ?? (hot ? "#e2a23a" : "#000000")}
+            emissiveIntensity={tint ? 0.55 : hot ? 0.45 : 0}
             transparent
-            opacity={hot ? 0.55 : 0.04}
+            opacity={tint ? 0.6 : hot ? 0.55 : 0.04}
           />
         </mesh>
       )}
@@ -548,6 +635,14 @@ function CaseShell({ compact }: { compact: boolean }) {
       <lineSegments geometry={geo}>
         <lineBasicMaterial color="#d7c4a4" transparent opacity={0.72} />
       </lineSegments>
+      <mesh position={[0, 0, -d / 2 + 0.01]} raycast={() => null}>
+        <planeGeometry args={[w, h]} />
+        <meshStandardMaterial color="#9fc4d4" transparent opacity={0.07} roughness={0.1} metalness={0.2} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[-w / 2 + 0.01, 0, 0]} rotation={[0, Math.PI / 2, 0]} raycast={() => null}>
+        <planeGeometry args={[d, h]} />
+        <meshStandardMaterial color="#9fc4d4" transparent opacity={0.07} roughness={0.1} metalness={0.2} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
       {posts.map((p, i) => (
         <mesh key={i} position={p} castShadow>
           <boxGeometry args={[0.055, h, 0.055]} />
@@ -591,6 +686,7 @@ function Cable({
   by,
   bz,
   color,
+  plug = "#e8e2d2",
 }: {
   ax: number;
   ay: number;
@@ -599,6 +695,7 @@ function Cable({
   by: number;
   bz: number;
   color: string;
+  plug?: string;
 }) {
   const geo = useMemo(() => {
     const start = new THREE.Vector3(ax, ay, az);
@@ -606,13 +703,23 @@ function Cable({
     const mid = start.clone().lerp(end, 0.5);
     mid.y = Math.max(ay, by) + 0.42;
     const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-    return new THREE.TubeGeometry(curve, 22, 0.02, 6, false);
+    return new THREE.TubeGeometry(curve, 28, 0.026, 8, false);
   }, [ax, ay, az, bx, by, bz]);
   useEffect(() => () => geo.dispose(), [geo]);
   return (
-    <mesh geometry={geo} castShadow>
-      <meshStandardMaterial color={color} roughness={0.55} metalness={0.12} />
-    </mesh>
+    <group>
+      <mesh geometry={geo} castShadow>
+        <meshStandardMaterial color={color} roughness={0.6} metalness={0.1} />
+      </mesh>
+      <mesh position={[bx, by + 0.02, bz]} castShadow>
+        <boxGeometry args={[0.16, 0.08, 0.1]} />
+        <meshStandardMaterial color={plug} roughness={0.5} />
+      </mesh>
+      <mesh position={[ax, ay, az]} castShadow>
+        <boxGeometry args={[0.08, 0.08, 0.08]} />
+        <meshStandardMaterial color="#0c0c0d" roughness={0.5} />
+      </mesh>
+    </group>
   );
 }
 
@@ -688,7 +795,7 @@ function DesktopRig() {
         <Hotspot id="mobo" position={at(0, 0.02, 0)} size={[2.25, 0.05, 1.95]} />
       )}
       {show.has("cpu") ? <Hotspot id="cpu" position={at(-0.22, 0.1, -0.32)} size={[0.4, 0.06, 0.4]} /> : null}
-      {show.has("cooler") ? <Hotspot id="cooler" position={at(-0.22, 0.16, -0.32)} size={[0.5, 0.08, 0.5]} /> : null}
+      {show.has("cooler") && slots.cpu ? <Hotspot id="cooler" position={at(-0.22, 0.16, -0.32)} size={[0.5, 0.08, 0.5]} /> : null}
       {ramIds.map((id, i) => (
         <Hotspot key={id} id={id} position={at(ramX[i] ?? 0.4, 0.1, -0.22)} size={[0.07, 0.1, 0.76]} />
       ))}
@@ -707,9 +814,9 @@ function DesktopRig() {
         <Cable ax={-1.05} ay={0.62} az={0.28} bx={-0.75} by={0.18} bz={-0.87} color="#1a1612" />
       ) : null}
       {slots["cable-pcie"] ? (
-        <Cable ax={-1.05} ay={0.62} az={0.45} bx={0.4} by={0.26} bz={0.27} color="#2a2418" />
+        <Cable ax={-1.05} ay={0.62} az={0.45} bx={0.87} by={0.26} bz={0.23} color="#2a2418" plug="#d9d3c5" />
       ) : null}
-      <Monitor position={[2.28, 0.86, 1.2]} rotation={[-0.28, 0.42, 0]} />
+      <Monitor position={[0.3, 0.78, -2.05]} rotation={[0, 0.2, 0]} />
     </group>
   );
 }
@@ -1070,16 +1177,28 @@ function NotebookRig() {
 
 function Lamp() {
   return (
-    <group position={[-2.55, 0, -1.85]}>
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <cylinderGeometry args={[0.07, 0.09, 1.1, 12]} />
-        <meshStandardMaterial color="#2a241c" />
+    <group position={[-3.0, 0, -2.3]}>
+      <mesh position={[0, 0.02, 0]} castShadow>
+        <cylinderGeometry args={[0.28, 0.3, 0.04, 24]} />
+        <meshStandardMaterial color="#1c1a17" metalness={0.6} roughness={0.35} />
       </mesh>
-      <mesh position={[0.4, 1.2, 0.15]} rotation={[0.2, 0, -0.7]} castShadow>
-        <cylinderGeometry args={[0.035, 0.035, 0.85, 8]} />
-        <meshStandardMaterial color="#3a3328" />
+      <mesh position={[0, 0.62, 0]} castShadow>
+        <cylinderGeometry args={[0.03, 0.03, 1.2, 10]} />
+        <meshStandardMaterial color="#2a2722" metalness={0.7} roughness={0.35} />
       </mesh>
-      <pointLight position={[0.85, 1.25, 0.4]} intensity={18} distance={8} color="#ffc57a" decay={2} />
+      <mesh position={[0.42, 1.24, 0.2]} rotation={[0.2, 0, -1.05]} castShadow>
+        <cylinderGeometry args={[0.025, 0.025, 0.9, 8]} />
+        <meshStandardMaterial color="#2a2722" metalness={0.7} roughness={0.35} />
+      </mesh>
+      <mesh position={[0.85, 1.36, 0.4]} castShadow>
+        <coneGeometry args={[0.22, 0.24, 28, 1, true]} />
+        <meshStandardMaterial color="#e2a23a" metalness={0.45} roughness={0.4} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0.85, 1.22, 0.4]}>
+        <sphereGeometry args={[0.05, 12, 12]} />
+        <meshStandardMaterial color="#fff2cf" emissive="#ffc57a" emissiveIntensity={2} />
+      </mesh>
+      <pointLight position={[0.85, 1.15, 0.4]} intensity={18} distance={8} color="#ffc57a" decay={2} />
     </group>
   );
 }
@@ -1110,6 +1229,7 @@ function Bench() {
   return (
     <>
       <color attach="background" args={[bright ? "#e6e0d4" : "#14120e"]} />
+      <fog attach="fog" args={[bright ? "#e6e0d4" : "#14120e", 11, 26]} />
       <StudioEnv bright={bright} />
       <hemisphereLight args={[bright ? "#fff8ee" : "#f3ead7", bright ? "#c9bba6" : "#2a2118", bright ? 0.9 : 0.55]} />
       <ambientLight intensity={bright ? 0.42 : 0.22} />
